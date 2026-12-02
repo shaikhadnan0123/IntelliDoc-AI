@@ -1,9 +1,22 @@
-import React, { useState } from 'react';
-import { LogIn, UserPlus, X, Mail, Lock, Eye, EyeOff, Loader2, AlertCircle, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import {
+  LogIn,
+  UserPlus,
+  X,
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  Loader2,
+  AlertCircle,
+  CheckCircle2,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import { loginUser, registerUser, getCurrentUser } from '../services/api';
 
 export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login' }) {
-  const [mode, setMode] = useState(initialMode); // 'login' | 'register'
+  const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -11,12 +24,26 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
 
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+    }
+  }, [isOpen, initialMode]);
+
   if (!isOpen) return null;
+
+  const resetAndClose = () => {
+    setEmail('');
+    setPassword('');
+    setError(null);
+    setSuccessMessage(null);
+    onClose();
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!email || !password) {
-      setError('Please fill in both email and password.');
+      setError('Please enter both email and password.');
       return;
     }
 
@@ -26,26 +53,18 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
 
     try {
       if (mode === 'register') {
-        // Register API call
         await registerUser(email, password);
-        setSuccessMessage('Account created successfully! Logging you in...');
-        
-        // Auto-login after registration
+        setSuccessMessage('Account created! Signing you in...');
         await loginUser(email, password);
         const user = await getCurrentUser();
         if (onAuthSuccess) onAuthSuccess(user);
-        setTimeout(() => {
-          resetAndClose();
-        }, 1200);
+        setTimeout(() => resetAndClose(), 900);
       } else {
-        // Login API call
         await loginUser(email, password);
         const user = await getCurrentUser();
-        setSuccessMessage('Authentication successful!');
+        setSuccessMessage('Signed in successfully.');
         if (onAuthSuccess) onAuthSuccess(user);
-        setTimeout(() => {
-          resetAndClose();
-        }, 800);
+        setTimeout(() => resetAndClose(), 600);
       }
     } catch (err) {
       console.error('Auth error:', err);
@@ -63,35 +82,26 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
     setPassword(demoPassword);
     setLoading(true);
     setError(null);
+    setSuccessMessage(null);
 
     try {
       if (mode === 'register') {
         try {
           await registerUser(demoEmail, demoPassword);
-        } catch (regErr) {
-          // If duplicate, ignore and proceed to login
+        } catch {
+          // Ignore duplicate registration error and proceed to login
         }
       }
       await loginUser(demoEmail, demoPassword);
-      const user = await getCurrentUser() || { email: demoEmail, role: roleType };
-      setSuccessMessage(`Logged in successfully as ${roleType.toUpperCase()}!`);
+      const user = (await getCurrentUser()) || { email: demoEmail, role: roleType };
+      setSuccessMessage(`Signed in as ${roleType.toUpperCase()}.`);
       if (onAuthSuccess) onAuthSuccess(user);
-      setTimeout(() => {
-        resetAndClose();
-      }, 800);
+      setTimeout(() => resetAndClose(), 600);
     } catch (err) {
-      setError(err.message || 'Quick login failed. Server might be registering first user.');
+      setError(err.message || 'Quick demo sign-in failed. Verify FastAPI is running.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const resetAndClose = () => {
-    setEmail('');
-    setPassword('');
-    setError(null);
-    setSuccessMessage(null);
-    onClose();
   };
 
   return (
@@ -99,84 +109,80 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
-        backdropFilter: 'blur(10px)',
+        backgroundColor: 'rgba(15, 23, 42, 0.6)',
+        backdropFilter: 'blur(4px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 100,
-        animation: 'fadeIn 0.25s ease-out',
       }}
       onClick={resetAndClose}
     >
       <div
-        className="glass-panel modal-glass-container"
+        className="surface-card modal-glass-container animate-fade-in"
         style={{
           width: '100%',
-          maxWidth: '440px',
+          maxWidth: '430px',
           maxHeight: '90vh',
           overflowY: 'auto',
           borderRadius: 'var(--radius-lg)',
           padding: '1.75rem',
           position: 'relative',
-          border: '1px solid rgba(99, 102, 241, 0.3)',
-          boxShadow: '0 20px 50px rgba(0,0,0,0.8), 0 0 30px rgba(99, 102, 241, 0.2)',
+          boxShadow: 'var(--shadow-modal)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Close Button */}
         <button
           onClick={resetAndClose}
           style={{
             position: 'absolute',
-            top: '1.25rem',
-            right: '1.25rem',
+            top: '1.15rem',
+            right: '1.15rem',
             background: 'none',
             border: 'none',
-            color: 'var(--text-muted)',
+            color: 'var(--text-secondary)',
             cursor: 'pointer',
             padding: '0.25rem',
-            borderRadius: '50%',
           }}
         >
           <X style={{ width: '20px', height: '20px' }} />
         </button>
 
-        {/* Brand Icon Header */}
-        <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
+        {/* Brand Icon & Title */}
+        <div style={{ textAlign: 'center', marginBottom: '1.25rem' }}>
           <div
             style={{
-              width: '52px',
-              height: '52px',
-              margin: '0 auto 0.85rem auto',
-              borderRadius: '16px',
-              background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+              width: '48px',
+              height: '48px',
+              margin: '0 auto 0.75rem auto',
+              borderRadius: '12px',
+              backgroundColor: 'var(--primary)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 0 20px rgba(99, 102, 241, 0.4)',
             }}
           >
-            <ShieldCheck style={{ width: '28px', height: '28px', color: '#ffffff' }} />
+            <ShieldCheck style={{ width: '24px', height: '24px', color: '#ffffff' }} />
           </div>
-          <h2 style={{ fontSize: '1.4rem', fontWeight: 800 }}>
-            {mode === 'login' ? 'Welcome Back' : 'Create Account'}
+          <h2 style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--text-heading)' }}>
+            {mode === 'login' ? 'Sign in to IntelliDoc-AI' : 'Create an Account'}
           </h2>
-          <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+          <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
             {mode === 'login'
-              ? 'Sign in to access document search & RAG analytics'
-              : 'Register to start indexing and asking questions'}
+              ? 'Access your isolated PDF library & ChromaDB retrieval'
+              : 'Register to upload PDFs and ask cited questions'}
           </p>
         </div>
 
-        {/* Tab Switcher */}
+        {/* Mode Switcher */}
         <div
           style={{
             display: 'flex',
-            backgroundColor: 'rgba(255, 255, 255, 0.05)',
+            backgroundColor: 'var(--bg-surface-subtle)',
+            border: '1px solid var(--border-color)',
             padding: '4px',
             borderRadius: 'var(--radius-sm)',
-            marginBottom: '1.5rem',
+            marginBottom: '1.25rem',
           }}
         >
           <button
@@ -187,24 +193,24 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
             }}
             style={{
               flex: 1,
-              padding: '0.5rem',
+              padding: '0.48rem',
               borderRadius: '6px',
               border: 'none',
-              backgroundColor: mode === 'login' ? 'var(--accent-primary)' : 'transparent',
-              color: mode === 'login' ? '#ffffff' : 'var(--text-muted)',
-              fontSize: '0.85rem',
+              backgroundColor: mode === 'login' ? 'var(--primary)' : 'transparent',
+              color: mode === 'login' ? '#ffffff' : 'var(--text-secondary)',
+              fontSize: '0.84rem',
               fontWeight: 600,
               cursor: 'pointer',
-              transition: 'all 0.2s ease',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '0.4rem',
+              gap: '0.35rem',
             }}
           >
             <LogIn style={{ width: '14px', height: '14px' }} />
             <span>Sign In</span>
           </button>
+
           <button
             type="button"
             onClick={() => {
@@ -213,19 +219,18 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
             }}
             style={{
               flex: 1,
-              padding: '0.5rem',
+              padding: '0.48rem',
               borderRadius: '6px',
               border: 'none',
-              backgroundColor: mode === 'register' ? 'var(--accent-primary)' : 'transparent',
-              color: mode === 'register' ? '#ffffff' : 'var(--text-muted)',
-              fontSize: '0.85rem',
+              backgroundColor: mode === 'register' ? 'var(--primary)' : 'transparent',
+              color: mode === 'register' ? '#ffffff' : 'var(--text-secondary)',
+              fontSize: '0.84rem',
               fontWeight: 600,
               cursor: 'pointer',
-              transition: 'all 0.2s ease',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '0.4rem',
+              gap: '0.35rem',
             }}
           >
             <UserPlus style={{ width: '14px', height: '14px' }} />
@@ -233,20 +238,20 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
           </button>
         </div>
 
-        {/* Notification Alerts */}
+        {/* Alerts */}
         {error && (
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '0.6rem',
-              padding: '0.75rem 1rem',
-              backgroundColor: 'rgba(244, 63, 94, 0.15)',
-              border: '1px solid rgba(244, 63, 94, 0.3)',
+              gap: '0.55rem',
+              padding: '0.7rem 0.9rem',
+              backgroundColor: 'var(--danger-soft)',
+              border: '1px solid var(--danger-border)',
               borderRadius: 'var(--radius-sm)',
-              marginBottom: '1.25rem',
-              color: '#fda4af',
-              fontSize: '0.83rem',
+              marginBottom: '1rem',
+              color: 'var(--danger)',
+              fontSize: '0.82rem',
             }}
           >
             <AlertCircle style={{ width: '16px', height: '16px', flexShrink: 0 }} />
@@ -259,14 +264,15 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '0.6rem',
-              padding: '0.75rem 1rem',
-              backgroundColor: 'rgba(16, 185, 129, 0.15)',
-              border: '1px solid rgba(16, 185, 129, 0.3)',
+              gap: '0.55rem',
+              padding: '0.7rem 0.9rem',
+              backgroundColor: 'var(--accent-soft)',
+              border: '1px solid var(--accent-border)',
               borderRadius: 'var(--radius-sm)',
-              marginBottom: '1.25rem',
-              color: '#6ee7b7',
-              fontSize: '0.83rem',
+              marginBottom: '1rem',
+              color: 'var(--accent)',
+              fontSize: '0.82rem',
+              fontWeight: 500,
             }}
           >
             <CheckCircle2 style={{ width: '16px', height: '16px', flexShrink: 0 }} />
@@ -274,23 +280,22 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
           </div>
         )}
 
-        {/* Auth Form */}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          {/* Email Field */}
+        {/* Form */}
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '0.4rem' }}>
+            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
               Email Address
             </label>
             <div style={{ position: 'relative' }}>
               <Mail
                 style={{
                   position: 'absolute',
-                  left: '12px',
+                  left: '11px',
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  width: '16px',
-                  height: '16px',
-                  color: 'var(--text-muted)',
+                  width: '15px',
+                  height: '15px',
+                  color: 'var(--text-secondary)',
                 }}
               />
               <input
@@ -301,33 +306,32 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
                 onChange={(e) => setEmail(e.target.value)}
                 style={{
                   width: '100%',
-                  padding: '0.65rem 0.85rem 0.65rem 2.4rem',
-                  backgroundColor: 'var(--bg-input)',
-                  border: '1px solid var(--border-color)',
+                  padding: '0.6rem 0.8rem 0.6rem 2.3rem',
+                  backgroundColor: 'var(--bg-canvas)',
+                  border: '1px solid var(--border-strong)',
                   borderRadius: 'var(--radius-sm)',
                   color: 'var(--text-main)',
-                  fontSize: '0.88rem',
+                  fontSize: '0.86rem',
                   outline: 'none',
                 }}
               />
             </div>
           </div>
 
-          {/* Password Field */}
           <div>
-            <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '0.4rem' }}>
+            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
               Password
             </label>
             <div style={{ position: 'relative' }}>
               <Lock
                 style={{
                   position: 'absolute',
-                  left: '12px',
+                  left: '11px',
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  width: '16px',
-                  height: '16px',
-                  color: 'var(--text-muted)',
+                  width: '15px',
+                  height: '15px',
+                  color: 'var(--text-secondary)',
                 }}
               />
               <input
@@ -338,12 +342,12 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
                 onChange={(e) => setPassword(e.target.value)}
                 style={{
                   width: '100%',
-                  padding: '0.65rem 2.4rem 0.65rem 2.4rem',
-                  backgroundColor: 'var(--bg-input)',
-                  border: '1px solid var(--border-color)',
+                  padding: '0.6rem 2.3rem 0.6rem 2.3rem',
+                  backgroundColor: 'var(--bg-canvas)',
+                  border: '1px solid var(--border-strong)',
                   borderRadius: 'var(--radius-sm)',
                   color: 'var(--text-main)',
-                  fontSize: '0.88rem',
+                  fontSize: '0.86rem',
                   outline: 'none',
                 }}
               />
@@ -352,49 +356,48 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
                 onClick={() => setShowPassword(!showPassword)}
                 style={{
                   position: 'absolute',
-                  right: '12px',
+                  right: '10px',
                   top: '50%',
                   transform: 'translateY(-50%)',
                   background: 'none',
                   border: 'none',
-                  color: 'var(--text-muted)',
+                  color: 'var(--text-secondary)',
                   cursor: 'pointer',
                   padding: '2px',
                 }}
               >
-                {showPassword ? <EyeOff style={{ width: '16px', height: '16px' }} /> : <Eye style={{ width: '16px', height: '16px' }} />}
+                {showPassword ? <EyeOff style={{ width: '15px', height: '15px' }} /> : <Eye style={{ width: '15px', height: '15px' }} />}
               </button>
             </div>
           </div>
 
-          {/* Submit Button */}
           <button
             type="submit"
             className="btn-primary"
             disabled={loading}
-            style={{ width: '100%', justifyContent: 'center', padding: '0.75rem', marginTop: '0.5rem' }}
+            style={{ width: '100%', padding: '0.68rem', marginTop: '0.25rem' }}
           >
             {loading ? (
               <>
-                <Loader2 style={{ width: '16px', height: '16px', animation: 'spin 1s linear infinite' }} />
-                <span>Processing...</span>
+                <Loader2 className="animate-spin" style={{ width: '15px', height: '15px' }} />
+                <span>Authenticating...</span>
               </>
             ) : mode === 'login' ? (
               <>
-                <LogIn style={{ width: '16px', height: '16px' }} />
+                <LogIn style={{ width: '15px', height: '15px' }} />
                 <span>Sign In</span>
               </>
             ) : (
               <>
-                <UserPlus style={{ width: '16px', height: '16px' }} />
+                <UserPlus style={{ width: '15px', height: '15px' }} />
                 <span>Create Account</span>
               </>
             )}
           </button>
         </form>
 
-        {/* Demo Quick Login Divider */}
-        <div style={{ position: 'relative', margin: '1.25rem 0 1rem 0', textAlign: 'center' }}>
+        {/* Demo Quick Login */}
+        <div style={{ position: 'relative', margin: '1.2rem 0 0.9rem 0', textAlign: 'center' }}>
           <div style={{ height: '1px', backgroundColor: 'var(--border-color)', width: '100%' }} />
           <span
             style={{
@@ -402,48 +405,42 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode 
               top: '50%',
               left: '50%',
               transform: 'translate(-50%, -50%)',
-              backgroundColor: 'var(--bg-secondary)',
-              padding: '0 0.5rem',
-              fontSize: '0.7rem',
-              color: 'var(--text-dim)',
+              backgroundColor: 'var(--bg-surface)',
+              padding: '0 0.55rem',
+              fontSize: '0.68rem',
+              fontWeight: 600,
+              color: 'var(--text-secondary)',
               textTransform: 'uppercase',
+              letterSpacing: '0.05em',
             }}
           >
-            Or Portfolio Quick Demo
+            Quick Demo Access
           </span>
         </div>
 
-        {/* Quick Demo Buttons */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
           <button
             type="button"
             onClick={() => handleQuickLogin('user')}
             className="btn-secondary"
             disabled={loading}
-            style={{ justifyContent: 'center', padding: '0.55rem', fontSize: '0.78rem' }}
+            style={{ padding: '0.52rem', fontSize: '0.78rem' }}
           >
-            <Sparkles style={{ width: '14px', height: '14px', color: 'var(--accent-primary)' }} />
+            <Sparkles style={{ width: '14px', height: '14px', color: 'var(--primary)' }} />
             <span>User Demo</span>
           </button>
           <button
             type="button"
             onClick={() => handleQuickLogin('admin')}
-            className="btn-secondary"
+            className="btn-danger-outline"
             disabled={loading}
-            style={{ justifyContent: 'center', padding: '0.55rem', fontSize: '0.78rem', borderColor: 'rgba(244, 63, 94, 0.4)', color: '#fda4af' }}
+            style={{ padding: '0.52rem', fontSize: '0.78rem' }}
           >
-            <ShieldCheck style={{ width: '14px', height: '14px', color: '#f43f5e' }} />
+            <ShieldCheck style={{ width: '14px', height: '14px', color: 'var(--danger)' }} />
             <span>Admin Demo</span>
           </button>
         </div>
       </div>
-
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
     </div>
   );
 }

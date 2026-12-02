@@ -1,6 +1,17 @@
 import React, { useState } from 'react';
-import { Shield, Trash2, AlertTriangle, CheckCircle, Database, FileText, X, RefreshCw, Loader2, Info } from 'lucide-react';
-import { deleteDocument } from '../services/api';
+import {
+  Shield,
+  Trash2,
+  AlertTriangle,
+  CheckCircle2,
+  Database,
+  FileText,
+  X,
+  RefreshCw,
+  Loader2,
+  Info,
+} from 'lucide-react';
+import { deleteDocument, testAdminAccess } from '../services/api';
 
 export default function AdminModal({
   isOpen,
@@ -11,12 +22,30 @@ export default function AdminModal({
 }) {
   const [deletingDoc, setDeletingDoc] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [verifyingRbac, setVerifyingRbac] = useState(false);
   const [message, setMessage] = useState(null);
   const [error, setError] = useState(null);
 
   if (!isOpen) return null;
 
-  const isAdmin = currentUser?.role === 'admin' || currentUser?.is_admin === true || currentUser?.email === 'admin@example.com';
+  const isAdmin =
+    currentUser?.role === 'admin' ||
+    currentUser?.is_admin === true ||
+    currentUser?.email === 'admin@example.com';
+
+  const handleVerifyRbac = async () => {
+    setVerifyingRbac(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await testAdminAccess();
+      setMessage(`RBAC Verified: ${res.email} (${res.role})`);
+    } catch (err) {
+      setError(err.message || 'RBAC verification failed.');
+    } finally {
+      setVerifyingRbac(false);
+    }
+  };
 
   const handleDelete = async (filename) => {
     if (!filename) return;
@@ -28,7 +57,7 @@ export default function AdminModal({
 
     try {
       await deleteDocument(filename);
-      setMessage(`Document "${filename}" and its vector embeddings were successfully deleted.`);
+      setMessage(`Document "${filename}" and its vector embeddings were deleted.`);
       if (onRefreshDocs) await onRefreshDocs();
     } catch (err) {
       console.error('Delete error:', err);
@@ -44,41 +73,38 @@ export default function AdminModal({
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.85)',
-        backdropFilter: 'blur(10px)',
+        backgroundColor: 'rgba(15, 23, 42, 0.6)',
+        backdropFilter: 'blur(4px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 110,
-        animation: 'fadeIn 0.25s ease-out',
       }}
       onClick={onClose}
     >
       <div
-        className="glass-panel modal-glass-container"
+        className="surface-card modal-glass-container animate-fade-in"
         style={{
           width: '100%',
-          maxWidth: '680px',
+          maxWidth: '640px',
           maxHeight: '90vh',
           overflowY: 'auto',
           borderRadius: 'var(--radius-lg)',
           padding: '1.5rem',
           position: 'relative',
-          border: '1px solid rgba(244, 63, 94, 0.3)',
-          boxShadow: '0 25px 60px rgba(0,0,0,0.8), 0 0 35px rgba(244, 63, 94, 0.15)',
+          boxShadow: 'var(--shadow-modal)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header Close Button */}
         <button
           onClick={onClose}
           style={{
             position: 'absolute',
-            top: '1.25rem',
-            right: '1.25rem',
+            top: '1.15rem',
+            right: '1.15rem',
             background: 'none',
             border: 'none',
-            color: 'var(--text-muted)',
+            color: 'var(--text-secondary)',
             cursor: 'pointer',
             padding: '0.25rem',
           }}
@@ -86,72 +112,83 @@ export default function AdminModal({
           <X style={{ width: '20px', height: '20px' }} />
         </button>
 
-        {/* Header Title */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', marginBottom: '1.5rem' }}>
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem', marginBottom: '1.35rem' }}>
           <div
             style={{
-              width: '48px',
-              height: '48px',
-              borderRadius: '14px',
-              background: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
+              width: '44px',
+              height: '44px',
+              borderRadius: '11px',
+              backgroundColor: 'var(--danger-soft)',
+              border: '1px solid var(--danger-border)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 0 20px rgba(244, 63, 94, 0.4)',
+              flexShrink: 0,
             }}
           >
-            <Shield style={{ width: '26px', height: '26px', color: '#ffffff' }} />
+            <Shield style={{ width: '22px', height: '22px', color: 'var(--danger)' }} />
           </div>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <h2 style={{ fontSize: '1.35rem', fontWeight: 800 }}>Admin Management Console</h2>
-              <span className="badge badge-rose">Admin Only</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-heading)' }}>
+                Admin Console
+              </h2>
+              <span className="badge badge-danger">RBAC Protected</span>
             </div>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-              Manage indexed documents, inspect ChromaDB collection state, and cleanup system data.
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
+              Verify administrator privileges and inspect indexed document storage.
             </p>
           </div>
         </div>
 
-        {/* Access Warning if non-admin */}
         {!isAdmin ? (
           <div
             style={{
-              padding: '2rem',
+              padding: '1.75rem',
               textAlign: 'center',
-              backgroundColor: 'rgba(244, 63, 94, 0.1)',
-              border: '1px solid rgba(244, 63, 94, 0.25)',
+              backgroundColor: 'var(--danger-soft)',
+              border: '1px solid var(--danger-border)',
               borderRadius: 'var(--radius-md)',
             }}
           >
-            <AlertTriangle style={{ width: '42px', height: '42px', color: '#fda4af', margin: '0 auto 0.75rem auto' }} />
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#ffffff' }}>Admin Privileges Required</h3>
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.35rem', maxWidth: '440px', margin: '0.35rem auto 1.25rem auto' }}>
-              Your current account ({currentUser?.email || 'Guest'}) does not have administrator permissions. Sign in as an admin account to manage and delete documents.
+            <AlertTriangle style={{ width: '36px', height: '36px', color: 'var(--danger)', margin: '0 auto 0.65rem auto' }} />
+            <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-heading)' }}>
+              Admin Privileges Required
+            </h3>
+            <p
+              style={{
+                fontSize: '0.83rem',
+                color: 'var(--text-secondary)',
+                maxWidth: '420px',
+                margin: '0.35rem auto 1.15rem auto',
+              }}
+            >
+              Your current session ({currentUser?.email || 'Guest'}) does not have administrator permissions.
             </p>
-            <button onClick={onClose} className="btn-secondary" style={{ padding: '0.6rem 1.25rem' }}>
+            <button onClick={onClose} className="btn-secondary">
               Close Console
             </button>
           </div>
         ) : (
           <>
-            {/* Status Feedback Banners */}
             {message && (
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '0.6rem',
-                  padding: '0.75rem 1rem',
-                  backgroundColor: 'rgba(16, 185, 129, 0.15)',
-                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                  gap: '0.55rem',
+                  padding: '0.7rem 0.9rem',
+                  backgroundColor: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
                   borderRadius: 'var(--radius-sm)',
-                  marginBottom: '1.25rem',
-                  color: '#6ee7b7',
-                  fontSize: '0.83rem',
+                  marginBottom: '1rem',
+                  color: 'var(--accent)',
+                  fontSize: '0.82rem',
+                  fontWeight: 500,
                 }}
               >
-                <CheckCircle style={{ width: '16px', height: '16px', flexShrink: 0 }} />
+                <CheckCircle2 style={{ width: '16px', height: '16px', flexShrink: 0 }} />
                 <span>{message}</span>
               </div>
             )}
@@ -161,14 +198,14 @@ export default function AdminModal({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '0.6rem',
-                  padding: '0.75rem 1rem',
-                  backgroundColor: 'rgba(244, 63, 94, 0.15)',
-                  border: '1px solid rgba(244, 63, 94, 0.3)',
+                  gap: '0.55rem',
+                  padding: '0.7rem 0.9rem',
+                  backgroundColor: 'var(--danger-soft)',
+                  border: '1px solid var(--danger-border)',
                   borderRadius: 'var(--radius-sm)',
-                  marginBottom: '1.25rem',
-                  color: '#fda4af',
-                  fontSize: '0.83rem',
+                  marginBottom: '1rem',
+                  color: 'var(--danger)',
+                  fontSize: '0.82rem',
                 }}
               >
                 <AlertTriangle style={{ width: '16px', height: '16px', flexShrink: 0 }} />
@@ -176,70 +213,102 @@ export default function AdminModal({
               </div>
             )}
 
-            {/* Document Count Summary Bar */}
+            {/* Summary Bar */}
             <div
-              className="glass-card"
               style={{
-                padding: '1rem',
-                marginBottom: '1.25rem',
+                padding: '0.9rem 1rem',
+                marginBottom: '1rem',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'var(--bg-canvas)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.75rem',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                <Database style={{ width: '20px', height: '20px', color: 'var(--accent-primary)' }} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <Database style={{ width: '19px', height: '19px', color: 'var(--primary)' }} />
                 <div>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#ffffff' }}>
-                    Active Indexed Documents
+                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-heading)' }}>
+                    Indexed Documents ({documents.length})
                   </span>
-                  <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                    {documents.length} files currently stored in PostgreSQL & ChromaDB
+                  <p style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                    Stored in ChromaDB & PostgreSQL
                   </p>
                 </div>
               </div>
 
-              <button
-                onClick={onRefreshDocs}
-                className="btn-secondary"
-                style={{ padding: '0.4rem 0.75rem', fontSize: '0.78rem' }}
-              >
-                <RefreshCw style={{ width: '14px', height: '14px' }} />
-                <span>Sync DB</span>
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <button
+                  onClick={handleVerifyRbac}
+                  disabled={verifyingRbac}
+                  className="btn-secondary"
+                  style={{ fontSize: '0.76rem', padding: '0.4rem 0.7rem' }}
+                >
+                  {verifyingRbac ? (
+                    <Loader2 className="animate-spin" style={{ width: '13px', height: '13px' }} />
+                  ) : (
+                    <Shield style={{ width: '13px', height: '13px', color: 'var(--accent)' }} />
+                  )}
+                  <span>Verify RBAC</span>
+                </button>
+                <button
+                  onClick={onRefreshDocs}
+                  className="btn-secondary"
+                  style={{ fontSize: '0.76rem', padding: '0.4rem 0.7rem' }}
+                >
+                  <RefreshCw style={{ width: '13px', height: '13px' }} />
+                  <span>Sync</span>
+                </button>
+              </div>
             </div>
 
-            {/* Document List with Delete Action */}
-            <div style={{ maxHeight: '320px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.6rem', paddingRight: '4px' }}>
+            {/* Document List */}
+            <div style={{ maxHeight: '300px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               {documents.length === 0 ? (
-                <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-                  <FileText style={{ width: '36px', height: '36px', margin: '0 auto 0.75rem auto', opacity: 0.3 }} />
-                  <p style={{ fontSize: '0.9rem', fontWeight: 600 }}>Database & Vector Storage Clean</p>
-                  <p style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.25rem' }}>
-                    PostgreSQL documents count = 0 | Chroma vector collections are empty.
+                <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                  <FileText style={{ width: '32px', height: '32px', margin: '0 auto 0.5rem auto', opacity: 0.35 }} />
+                  <p style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-heading)' }}>
+                    No Indexed Documents
+                  </p>
+                  <p style={{ fontSize: '0.75rem', marginTop: '0.2rem' }}>
+                    Upload a PDF to populate ChromaDB.
                   </p>
                 </div>
               ) : (
-                documents.map((doc, idx) => (
+                documents.map((doc) => (
                   <div
-                    key={idx}
-                    className="glass-card"
+                    key={doc}
                     style={{
-                      padding: '0.85rem 1rem',
+                      padding: '0.75rem 0.9rem',
                       display: 'flex',
                       alignItems: 'center',
-                      justify: 'space-between',
-                      border: '1px solid rgba(255, 255, 255, 0.08)',
+                      justifyContent: 'space-between',
+                      gap: '0.75rem',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: 'var(--radius-sm)',
+                      backgroundColor: 'var(--bg-surface)',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', overflow: 'hidden' }}>
-                      <FileText style={{ width: '18px', height: '18px', color: 'var(--accent-primary)', flexShrink: 0 }} />
-                      <div style={{ overflow: 'hidden' }}>
-                        <p style={{ fontSize: '0.88rem', fontWeight: 600, color: '#ffffff', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0 }}>
+                      <FileText style={{ width: '17px', height: '17px', color: 'var(--primary)', flexShrink: 0 }} />
+                      <div style={{ minWidth: 0 }}>
+                        <p
+                          style={{
+                            fontSize: '0.84rem',
+                            fontWeight: 600,
+                            color: 'var(--text-heading)',
+                            textOverflow: 'ellipsis',
+                            overflow: 'hidden',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
                           {doc}
                         </p>
-                        <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
-                          Indexed in Chroma Vector DB & PostgreSQL
+                        <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                          ChromaDB Vector Index
                         </span>
                       </div>
                     </div>
@@ -247,24 +316,18 @@ export default function AdminModal({
                     <button
                       onClick={() => handleDelete(doc)}
                       disabled={loading && deletingDoc === doc}
-                      className="btn-secondary"
-                      style={{
-                        padding: '0.45rem 0.85rem',
-                        borderColor: 'rgba(244, 63, 94, 0.4)',
-                        color: '#fda4af',
-                        backgroundColor: 'rgba(244, 63, 94, 0.1)',
-                      }}
-                      title="Permanently remove file from DB, disk & vector embeddings"
+                      className="btn-danger-outline"
+                      style={{ flexShrink: 0 }}
                     >
                       {loading && deletingDoc === doc ? (
                         <>
-                          <Loader2 style={{ width: '14px', height: '14px', animation: 'spin 1s linear infinite' }} />
-                          <span style={{ fontSize: '0.78rem' }}>Deleting...</span>
+                          <Loader2 className="animate-spin" style={{ width: '13px', height: '13px' }} />
+                          <span>Deleting...</span>
                         </>
                       ) : (
                         <>
-                          <Trash2 style={{ width: '14px', height: '14px' }} />
-                          <span style={{ fontSize: '0.78rem' }}>Delete Document</span>
+                          <Trash2 style={{ width: '13px', height: '13px' }} />
+                          <span>Delete</span>
                         </>
                       )}
                     </button>
@@ -273,36 +336,29 @@ export default function AdminModal({
               )}
             </div>
 
-            {/* Note Info Callout */}
+            {/* Info Note */}
             <div
               style={{
-                marginTop: '1.25rem',
-                padding: '0.75rem 1rem',
-                backgroundColor: 'rgba(99, 102, 241, 0.08)',
-                border: '1px solid rgba(99, 102, 241, 0.15)',
+                marginTop: '1rem',
+                padding: '0.7rem 0.9rem',
+                backgroundColor: 'var(--bg-canvas)',
+                border: '1px solid var(--border-color)',
                 borderRadius: 'var(--radius-sm)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.65rem',
-                fontSize: '0.78rem',
-                color: 'var(--text-muted)',
+                gap: '0.55rem',
+                fontSize: '0.76rem',
+                color: 'var(--text-secondary)',
               }}
             >
-              <Info style={{ width: '16px', height: '16px', color: 'var(--accent-primary)', flexShrink: 0 }} />
+              <Info style={{ width: '15px', height: '15px', color: 'var(--primary)', flexShrink: 0 }} />
               <span>
-                <strong>End-to-End Deletion Workflow:</strong> Deleting a document triggers full cleanup across Frontend API → PostgreSQL database → Physical file storage → ChromaDB vector collections.
+                Admin access is validated by FastAPI via JWT role verification (<code>/test-admin</code>).
               </span>
             </div>
           </>
         )}
       </div>
-
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
     </div>
   );
 }

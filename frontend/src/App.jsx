@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
 import ChatWorkspace from './components/ChatWorkspace';
@@ -14,21 +14,6 @@ export default function App() {
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [loadingDocs, setLoadingDocs] = useState(true);
 
-  // Theme state: 'night' (Dark) | 'normal' (Light)
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('intellidoc_theme') || 'night';
-  });
-
-  const toggleTheme = () => {
-    const nextTheme = theme === 'night' ? 'normal' : 'night';
-    setTheme(nextTheme);
-    localStorage.setItem('intellidoc_theme', nextTheme);
-  };
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
-
   // Responsive Sidebar state (default open on desktop, closed on mobile)
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
     return typeof window !== 'undefined' && window.innerWidth >= 768;
@@ -37,12 +22,11 @@ export default function App() {
   // Authentication state
   const [currentUser, setCurrentUser] = useState(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
-  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+  const [authMode, setAuthMode] = useState('login');
 
   // Admin Console state
   const [isAdminOpen, setIsAdminOpen] = useState(false);
 
-  // Handle window resize to adjust default sidebar visibility
   useEffect(() => {
     const handleResize = () => {
       if (window.innerWidth >= 768) {
@@ -53,42 +37,42 @@ export default function App() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Load backend health, user session & indexed documents
-  const loadInitialData = async () => {
+  const loadInitialData = useCallback(async () => {
     setLoadingDocs(true);
     try {
       const health = await checkHealth();
       setIsConnected(!!health);
 
-      // Check current JWT session
       const user = await getCurrentUser();
       setCurrentUser(user);
 
-      // Fetch documents list
-      const docs = await fetchDocuments();
-      setDocuments(docs || []);
+      if (user) {
+        const docs = await fetchDocuments();
+        setDocuments(docs || []);
+      } else {
+        setDocuments([]);
+      }
     } catch (err) {
       console.warn('Initial data load warning:', err);
       setIsConnected(false);
     } finally {
       setLoadingDocs(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadInitialData();
 
-    // Periodic ping to verify backend connectivity
     const interval = setInterval(async () => {
       const health = await checkHealth();
       setIsConnected(!!health);
     }, 10000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [loadInitialData]);
 
-  const handleUploadSuccess = () => {
-    loadInitialData();
+  const handleUploadSuccess = async () => {
+    await loadInitialData();
   };
 
   const handleOpenAuth = (mode = 'login') => {
@@ -99,6 +83,8 @@ export default function App() {
   const handleLogout = () => {
     logoutUser();
     setCurrentUser(null);
+    setDocuments([]);
+    setSelectedDoc(null);
   };
 
   const handleAuthSuccess = (user) => {
@@ -111,64 +97,59 @@ export default function App() {
   };
 
   return (
-    <div className="app-container" data-theme={theme}>
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
-        {/* Navigation Top Header */}
-        <Navbar
-          isConnected={isConnected}
-          docCount={documents.length}
-          onOpenUpload={() => setIsUploadOpen(true)}
-          onRefreshDocs={loadInitialData}
+    <div className="app-container">
+      <Navbar
+        isConnected={isConnected}
+        docCount={documents.length}
+        onOpenUpload={() => setIsUploadOpen(true)}
+        onRefreshDocs={loadInitialData}
+        selectedDoc={selectedDoc}
+        currentUser={currentUser}
+        onOpenAuth={handleOpenAuth}
+        onLogout={handleLogout}
+        onOpenAdmin={() => setIsAdminOpen(true)}
+        isSidebarOpen={isSidebarOpen}
+        onToggleSidebar={handleToggleSidebar}
+      />
+
+      <div style={{ display: 'flex', flex: 1, overflow: 'hidden', position: 'relative' }}>
+        <Sidebar
+          documents={documents}
           selectedDoc={selectedDoc}
+          onSelectDoc={(doc) => {
+            setSelectedDoc(doc);
+            if (window.innerWidth < 768) {
+              setIsSidebarOpen(false);
+            }
+          }}
+          onOpenUpload={() => setIsUploadOpen(true)}
+          loading={loadingDocs}
           currentUser={currentUser}
-          onOpenAuth={handleOpenAuth}
-          onLogout={handleLogout}
-          onOpenAdmin={() => setIsAdminOpen(true)}
-          isSidebarOpen={isSidebarOpen}
-          onToggleSidebar={handleToggleSidebar}
-          theme={theme}
-          onToggleTheme={toggleTheme}
+          onRefreshDocs={loadInitialData}
+          onUploadSuccess={handleUploadSuccess}
+          onRequireAuth={() => handleOpenAuth('login')}
+          isOpen={isSidebarOpen}
+          onCloseSidebar={() => setIsSidebarOpen(false)}
         />
 
-        {/* Main Workspace Body */}
-        <div style={{ display: 'flex', flex: 1, overflow: 'hidden', position: 'relative' }}>
-          {/* Document Library Sidebar */}
-          <Sidebar
-            documents={documents}
-            selectedDoc={selectedDoc}
-            onSelectDoc={(doc) => {
-              setSelectedDoc(doc);
-              // On mobile, auto-close sidebar when selecting a document so chat is visible
-              if (window.innerWidth < 768) {
-                setIsSidebarOpen(false);
-              }
-            }}
-            onOpenUpload={() => setIsUploadOpen(true)}
-            loading={loadingDocs}
-            currentUser={currentUser}
-            onRefreshDocs={loadInitialData}
-            isOpen={isSidebarOpen}
-            onCloseSidebar={() => setIsSidebarOpen(false)}
-          />
-
-          {/* Interactive Chat & RAG Explorer Workspace */}
-          <ChatWorkspace
-            selectedDoc={selectedDoc}
-            onClearFilter={() => setSelectedDoc(null)}
-            documents={documents}
-            onOpenSidebar={() => setIsSidebarOpen(true)}
-          />
-        </div>
+        <ChatWorkspace
+          selectedDoc={selectedDoc}
+          onClearFilter={() => setSelectedDoc(null)}
+          documents={documents}
+          onOpenSidebar={() => setIsSidebarOpen(true)}
+          currentUser={currentUser}
+          onOpenAuth={handleOpenAuth}
+        />
       </div>
 
-      {/* File Upload Modal */}
       <FileUploadModal
         isOpen={isUploadOpen}
         onClose={() => setIsUploadOpen(false)}
         onUploadSuccess={handleUploadSuccess}
+        currentUser={currentUser}
+        onRequireAuth={() => handleOpenAuth('login')}
       />
 
-      {/* Authentication Modal (Login / Register) */}
       <AuthModal
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
@@ -176,7 +157,6 @@ export default function App() {
         initialMode={authMode}
       />
 
-      {/* Admin Management Modal */}
       <AdminModal
         isOpen={isAdminOpen}
         onClose={() => setIsAdminOpen(false)}

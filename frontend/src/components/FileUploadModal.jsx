@@ -1,10 +1,19 @@
 import React, { useState, useRef } from 'react';
 import { UploadCloud, X, FileText, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
-import { uploadDocument } from '../services/api';
+import { uploadDocumentWithProgress } from '../services/api';
+import UploadPipelineStepper, { validatePdfFile } from './UploadPipelineStepper';
 
-export default function FileUploadModal({ isOpen, onClose, onUploadSuccess }) {
+export default function FileUploadModal({
+  isOpen,
+  onClose,
+  onUploadSuccess,
+  currentUser,
+  onRequireAuth,
+}) {
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadStage, setUploadStage] = useState(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
   const [dragActive, setDragActive] = useState(false);
@@ -41,9 +50,12 @@ export default function FileUploadModal({ isOpen, onClose, onUploadSuccess }) {
   const validateAndSetFile = (selectedFile) => {
     setError(null);
     setResult(null);
+    setUploadStage(null);
+    setUploadProgress(0);
 
-    if (!selectedFile.name.toLowerCase().endsWith('.pdf')) {
-      setError('Invalid file format. Only PDF (.pdf) files are allowed.');
+    const validationError = validatePdfFile(selectedFile);
+    if (validationError) {
+      setError(validationError);
       setFile(null);
       return;
     }
@@ -54,12 +66,23 @@ export default function FileUploadModal({ isOpen, onClose, onUploadSuccess }) {
   const handleUpload = async () => {
     if (!file) return;
 
+    if (!currentUser) {
+      setError('Please sign in first to upload and index PDFs.');
+      return;
+    }
+
     setUploading(true);
     setError(null);
     setResult(null);
+    setUploadStage('upload');
+    setUploadProgress(0);
 
     try {
-      const responseData = await uploadDocument(file);
+      const responseData = await uploadDocumentWithProgress(file, {
+        onProgress: (pct) => setUploadProgress(pct),
+        onStageChange: (stage) => setUploadStage(stage),
+      });
+
       setResult(responseData);
       if (onUploadSuccess) {
         onUploadSuccess(responseData);
@@ -72,9 +95,12 @@ export default function FileUploadModal({ isOpen, onClose, onUploadSuccess }) {
   };
 
   const resetModal = () => {
+    if (uploading) return;
     setFile(null);
     setResult(null);
     setError(null);
+    setUploadStage(null);
+    setUploadProgress(0);
     onClose();
   };
 
@@ -83,18 +109,17 @@ export default function FileUploadModal({ isOpen, onClose, onUploadSuccess }) {
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.75)',
-        backdropFilter: 'blur(8px)',
+        backgroundColor: 'rgba(15, 23, 42, 0.6)',
+        backdropFilter: 'blur(4px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 100,
-        animation: 'fadeIn 0.2s ease-out',
       }}
       onClick={resetModal}
     >
       <div
-        className="glass-panel modal-glass-container"
+        className="surface-card modal-glass-container animate-fade-in"
         style={{
           width: '100%',
           maxWidth: '520px',
@@ -103,80 +128,140 @@ export default function FileUploadModal({ isOpen, onClose, onUploadSuccess }) {
           borderRadius: 'var(--radius-lg)',
           padding: '1.5rem',
           position: 'relative',
-          border: '1px solid var(--border-highlight)',
+          boxShadow: 'var(--shadow-modal)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Close Button */}
         <button
           onClick={resetModal}
+          disabled={uploading}
           style={{
             position: 'absolute',
-            top: '1.25rem',
-            right: '1.25rem',
+            top: '1.15rem',
+            right: '1.15rem',
             background: 'none',
             border: 'none',
-            color: 'var(--text-muted)',
-            cursor: 'pointer',
+            color: 'var(--text-secondary)',
+            cursor: uploading ? 'not-allowed' : 'pointer',
             padding: '0.25rem',
           }}
         >
           <X style={{ width: '20px', height: '20px' }} />
         </button>
 
-        {/* Title */}
-        <div style={{ marginBottom: '1.5rem' }}>
-          <h2 style={{ fontSize: '1.35rem', fontWeight: 800 }}>Upload PDF Document</h2>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-            Ingest and index your document into ChromaDB for vector retrieval.
+        {/* Header */}
+        <div style={{ marginBottom: '1.25rem' }}>
+          <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-heading)' }}>
+            Upload PDF Document
+          </h2>
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+            Ingest your PDF through chunking (500/50), MiniLM embeddings, and ChromaDB indexing.
           </p>
         </div>
 
         {/* Success View */}
         {result ? (
-          <div style={{ textAlign: 'center', padding: '1rem 0' }}>
-            <CheckCircle2 style={{ width: '56px', height: '56px', color: 'var(--accent-emerald)', margin: '0 auto 1rem auto' }} />
-            <h3 style={{ fontSize: '1.15rem', color: '#ffffff', fontWeight: 700 }}>PDF Indexed Successfully!</h3>
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-              <strong>{result.filename}</strong> has been vectorized and stored.
-            </p>
+          <div style={{ padding: '0.5rem 0' }}>
+            <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
+              <div
+                style={{
+                  width: '48px',
+                  height: '48px',
+                  borderRadius: '12px',
+                  backgroundColor: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  margin: '0 auto 0.75rem auto',
+                }}
+              >
+                <CheckCircle2 style={{ width: '26px', height: '26px', color: 'var(--accent)' }} />
+              </div>
+              <h3 style={{ fontSize: '1.08rem', color: 'var(--text-heading)', fontWeight: 700 }}>
+                Indexed in ChromaDB
+              </h3>
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                <strong>{result.filename}</strong> is ready for cited retrieval.
+              </p>
+            </div>
 
-            {/* Stats Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', margin: '1.25rem 0' }}>
-              <div className="glass-card" style={{ padding: '0.85rem', textAlign: 'center' }}>
-                <p style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Total Chunks</p>
-                <p style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--accent-primary)' }}>
-                  {result.total_chunks || result.chunks || 'N/A'}
+            <UploadPipelineStepper
+              currentStage="indexed"
+              uploadProgress={100}
+              hasError={false}
+              variant="light"
+            />
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', margin: '1rem 0' }}>
+              <div
+                style={{
+                  padding: '0.8rem',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--border-color)',
+                  backgroundColor: 'var(--bg-canvas)',
+                  textAlign: 'center',
+                }}
+              >
+                <p style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Chunks Created</p>
+                <p style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--primary)' }}>
+                  {result.chunks || result.total_chunks || 'N/A'}
                 </p>
               </div>
-              <div className="glass-card" style={{ padding: '0.85rem', textAlign: 'center' }}>
-                <p style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Vector Collection</p>
-                <p style={{ fontSize: '0.85rem', fontWeight: 700, color: '#6ee7b7', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-                  {result.collection || 'arise_ml_documents'}
+              <div
+                style={{
+                  padding: '0.8rem',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--border-color)',
+                  backgroundColor: 'var(--bg-canvas)',
+                  textAlign: 'center',
+                }}
+              >
+                <p style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Collection</p>
+                <p
+                  style={{
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    color: 'var(--accent)',
+                    textOverflow: 'ellipsis',
+                    overflow: 'hidden',
+                    whiteSpace: 'nowrap',
+                    marginTop: '0.25rem',
+                  }}
+                >
+                  {result.collection || 'arise_ml_documents_v2'}
                 </p>
               </div>
             </div>
 
-            <button onClick={resetModal} className="btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '0.75rem' }}>
+            <button onClick={resetModal} className="btn-ask" style={{ width: '100%', padding: '0.7rem' }}>
               Done & Start Asking
             </button>
           </div>
         ) : (
           <>
-            {/* Drop Zone */}
+            {/* Drag & Drop Zone */}
             <div
               onDragEnter={handleDrag}
+              onDragOver={handleDrag}
               onDragLeave={handleDrag}
-              onOver={handleDrag}
               onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => !uploading && fileInputRef.current?.click()}
               style={{
-                border: dragActive ? '2px dashed var(--accent-primary)' : '2px dashed rgba(255, 255, 255, 0.15)',
-                backgroundColor: dragActive ? 'rgba(99, 102, 241, 0.1)' : 'rgba(255, 255, 255, 0.02)',
+                border: dragActive
+                  ? '2px dashed var(--accent)'
+                  : file
+                  ? '2px dashed var(--primary)'
+                  : '2px dashed var(--border-strong)',
+                backgroundColor: dragActive
+                  ? 'var(--accent-soft)'
+                  : file
+                  ? 'var(--primary-soft)'
+                  : 'var(--bg-canvas)',
                 borderRadius: 'var(--radius-md)',
-                padding: '2.5rem 1.5rem',
+                padding: '2rem 1.25rem',
                 textAlign: 'center',
-                cursor: 'pointer',
+                cursor: uploading ? 'default' : 'pointer',
                 transition: 'all 0.2s ease',
               }}
             >
@@ -188,15 +273,40 @@ export default function FileUploadModal({ isOpen, onClose, onUploadSuccess }) {
                 style={{ display: 'none' }}
               />
 
-              <UploadCloud style={{ width: '48px', height: '48px', color: dragActive ? 'var(--accent-primary)' : 'var(--text-muted)', margin: '0 auto 1rem auto' }} />
+              {file ? (
+                <FileText style={{ width: '40px', height: '40px', color: 'var(--primary)', margin: '0 auto 0.75rem auto' }} />
+              ) : (
+                <UploadCloud
+                  style={{
+                    width: '40px',
+                    height: '40px',
+                    color: dragActive ? 'var(--accent)' : 'var(--text-secondary)',
+                    margin: '0 auto 0.75rem auto',
+                  }}
+                />
+              )}
 
-              <p style={{ fontSize: '0.95rem', fontWeight: 600, color: '#ffffff' }}>
-                {file ? file.name : 'Click to select or drag PDF file here'}
+              <p style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-heading)' }}>
+                {file ? file.name : 'Click to select or drag a PDF file here'}
               </p>
-              <p style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.35rem' }}>
-                Supports PDF format up to 50MB
+              <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.3rem' }}>
+                {file
+                  ? `${(file.size / (1024 * 1024)).toFixed(2)} MB • Ready for 500/50 chunking`
+                  : 'Readable PDF files up to 10 MB • 500-word chunks with 50-word overlap'}
               </p>
             </div>
+
+            {/* Live Pipeline Steps */}
+            {uploadStage && (
+              <div style={{ marginTop: '1rem' }}>
+                <UploadPipelineStepper
+                  currentStage={uploadStage}
+                  uploadProgress={uploadProgress}
+                  hasError={!!error}
+                  variant="light"
+                />
+              </div>
+            )}
 
             {/* Error Message */}
             {error && (
@@ -204,23 +314,39 @@ export default function FileUploadModal({ isOpen, onClose, onUploadSuccess }) {
                 style={{
                   display: 'flex',
                   alignItems: 'center',
+                  justifyContent: 'space-between',
                   gap: '0.65rem',
-                  backgroundColor: 'rgba(244, 63, 94, 0.15)',
-                  border: '1px solid rgba(244, 63, 94, 0.3)',
-                  padding: '0.75rem 1rem',
+                  backgroundColor: 'var(--danger-soft)',
+                  border: '1px solid var(--danger-border)',
+                  padding: '0.7rem 0.9rem',
                   borderRadius: 'var(--radius-sm)',
                   marginTop: '1rem',
-                  color: '#fda4af',
-                  fontSize: '0.85rem',
+                  color: 'var(--danger)',
+                  fontSize: '0.83rem',
                 }}
               >
-                <AlertCircle style={{ width: '18px', height: '18px', flexShrink: 0 }} />
-                <span>{error}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <AlertCircle style={{ width: '16px', height: '16px', flexShrink: 0 }} />
+                  <span>{error}</span>
+                </div>
+                {!currentUser && onRequireAuth && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onRequireAuth();
+                    }}
+                    className="btn-primary"
+                    style={{ padding: '0.35rem 0.7rem', fontSize: '0.75rem', flexShrink: 0 }}
+                  >
+                    Sign In
+                  </button>
+                )}
               </div>
             )}
 
             {/* Action Bar */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem', marginTop: '1.25rem' }}>
               <button onClick={resetModal} className="btn-secondary" disabled={uploading}>
                 Cancel
               </button>
@@ -231,8 +357,8 @@ export default function FileUploadModal({ isOpen, onClose, onUploadSuccess }) {
               >
                 {uploading ? (
                   <>
-                    <Loader2 className="animate-spin" style={{ width: '16px', height: '16px', animation: 'spin 1s linear infinite' }} />
-                    <span>Processing & Indexing...</span>
+                    <Loader2 className="animate-spin" style={{ width: '15px', height: '15px' }} />
+                    <span>Ingesting PDF...</span>
                   </>
                 ) : (
                   <span>Upload & Index</span>
@@ -242,13 +368,6 @@ export default function FileUploadModal({ isOpen, onClose, onUploadSuccess }) {
           </>
         )}
       </div>
-
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
     </div>
   );
 }

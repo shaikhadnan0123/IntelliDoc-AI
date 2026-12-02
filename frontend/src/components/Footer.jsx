@@ -1,54 +1,41 @@
 import React from 'react';
-import { Heart, Sparkles, ShieldCheck, Code2 } from 'lucide-react';
+import { ShieldCheck, Code2 } from 'lucide-react';
 
-export default function Footer({ compact = false }) {
+export default function Footer({ compact = false, variant = 'light' }) {
+  const isDark = variant === 'dark';
+
   return (
     <footer
-      className="footer-container glass-panel animate-fade-in"
       style={{
-        padding: compact ? '0.5rem 0.85rem' : '0.75rem 1.25rem',
-        borderTop: '1px solid var(--border-color)',
+        padding: compact ? '0.6rem 0.85rem' : '0.7rem 1.25rem',
+        borderTop: `1px solid ${isDark ? 'rgba(148, 163, 184, 0.14)' : 'var(--border-color)'}`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
         flexWrap: 'wrap',
-        gap: '0.5rem',
-        fontSize: '0.75rem',
-        color: 'var(--text-muted)',
-        backgroundColor: 'var(--bg-card)',
-        transition: 'all 0.3s ease',
+        gap: '0.4rem',
+        fontSize: '0.72rem',
+        color: isDark ? '#94A3B8' : 'var(--text-secondary)',
+        backgroundColor: isDark ? '#0F172A' : 'var(--bg-surface)',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-        <Code2 style={{ width: '14px', height: '14px', color: 'var(--accent-primary)' }} />
-        <span>Developed with</span>
-        <Heart style={{ width: '13px', height: '13px', color: 'var(--accent-rose)', fill: 'var(--accent-rose)' }} className="animate-pulse" />
-        <span>by</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+        <Code2 style={{ width: '13px', height: '13px', color: isDark ? '#818CF8' : 'var(--primary)' }} />
+        <span>Built by</span>
         <span
-          className="author-name-gradient"
           style={{
-            fontWeight: 800,
-            fontSize: compact ? '0.8rem' : '0.85rem',
-            background: 'linear-gradient(90deg, var(--accent-primary) 0%, var(--accent-secondary) 50%, var(--accent-cyan) 100%)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            letterSpacing: '0.02em',
+            fontWeight: 700,
+            color: isDark ? '#F8FAFC' : 'var(--text-heading)',
           }}
         >
           Shaikh Adnan
         </span>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-          <ShieldCheck style={{ width: '13px', height: '13px', color: 'var(--accent-emerald)' }} />
-          <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-            All rights reserved
-          </span>
-        </div>
-        <span style={{ color: 'var(--text-dim)' }}>•</span>
-        <span style={{ color: 'var(--text-dim)', fontSize: '0.7rem' }}>
-          © {new Date().getFullYear()} IntelliDoc AI
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+        <ShieldCheck style={{ width: '13px', height: '13px', color: isDark ? '#14B8A6' : 'var(--accent)' }} />
+        <span style={{ color: isDark ? '#94A3B8' : 'var(--text-secondary)' }}>
+          © {new Date().getFullYear()} IntelliDoc-AI
         </span>
       </div>
     </footer>

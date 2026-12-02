@@ -1,7 +1,7 @@
 /**
  * IntelliDoc AI - Frontend API Service Wrapper
  * Clean client-side service layer interacting with FastAPI backend (http://localhost:8000).
- * DOES NOT modify backend code or directory.
+ * Does NOT modify backend code or directory.
  */
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
@@ -129,6 +129,23 @@ export async function getCurrentUser() {
 }
 
 /**
+ * Verify Admin Authorization Endpoint
+ */
+export async function testAdminAccess() {
+  const response = await fetch(`${API_BASE_URL}/test-admin`, {
+    method: 'GET',
+    headers: getAuthHeaders(),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Admin verification failed.');
+  }
+
+  return await response.json();
+}
+
+/**
  * Logout User
  */
 export function logoutUser() {
@@ -139,11 +156,17 @@ export function logoutUser() {
  * Fetch List of Indexed Documents
  */
 export async function fetchDocuments() {
+  const token = getToken();
+  if (!token) return [];
+
   try {
     const response = await fetch(`${API_BASE_URL}/documents`, {
       headers: getAuthHeaders(),
     });
     if (!response.ok) {
+      if (response.status === 401) {
+        return [];
+      }
       throw new Error(`Failed to fetch documents: ${response.statusText}`);
     }
     const data = await response.json();
@@ -155,7 +178,7 @@ export async function fetchDocuments() {
 }
 
 /**
- * Upload PDF File
+ * Upload PDF File (Standard Fetch wrapper)
  * @param {File} file - PDF file to upload
  */
 export async function uploadDocument(file) {
@@ -177,20 +200,103 @@ export async function uploadDocument(file) {
 }
 
 /**
+ * Upload PDF File with live byte-level transfer progress & ingestion stage callbacks
+ * Stages: 'upload' -> 'chunking' -> 'embedding' -> 'indexed'
+ * @param {File} file
+ * @param {Object} callbacks
+ * @param {(pct: number) => void} [callbacks.onProgress]
+ * @param {(stage: string) => void} [callbacks.onStageChange]
+ */
+export function uploadDocumentWithProgress(file, { onProgress, onStageChange } = {}) {
+  return new Promise((resolve, reject) => {
+    const token = getToken();
+    if (!token) {
+      reject(new Error('Please sign in first to upload and index PDFs.'));
+      return;
+    }
+
+    const xhr = new XMLHttpRequest();
+    const formData = new FormData();
+    formData.append('file', file);
+
+    let chunkingTimer = null;
+
+    const cleanupTimers = () => {
+      if (chunkingTimer) {
+        clearTimeout(chunkingTimer);
+        chunkingTimer = null;
+      }
+    };
+
+    if (onStageChange) onStageChange('upload');
+    if (onProgress) onProgress(0);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        onProgress(pct);
+      }
+    };
+
+    xhr.upload.onload = () => {
+      if (onProgress) onProgress(100);
+      if (onStageChange) onStageChange('chunking');
+
+      // Backend executes chunk_pdf (500/50) then SentenceTransformer embeddings synchronously inside POST /upload
+      chunkingTimer = setTimeout(() => {
+        if (xhr.readyState !== XMLHttpRequest.DONE && onStageChange) {
+          onStageChange('embedding');
+        }
+      }, 650);
+    };
+
+    xhr.onload = () => {
+      cleanupTimers();
+      let data = {};
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+      } catch {
+        data = {};
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (onStageChange) onStageChange('indexed');
+        resolve(data);
+        return;
+      }
+
+      if (xhr.status === 401) {
+        reject(new Error(data.detail || 'Session expired or not signed in. Please sign in to upload PDFs.'));
+        return;
+      }
+
+      reject(new Error(data.detail || `Upload failed (${xhr.status}).`));
+    };
+
+    xhr.onerror = () => {
+      cleanupTimers();
+      reject(new Error(`Unable to reach FastAPI server at ${API_BASE_URL}.`));
+    };
+
+    xhr.open('POST', `${API_BASE_URL}/upload`);
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.send(formData);
+  });
+}
+
+/**
  * Delete Indexed Document (Admin / Management)
  * @param {string} filename - Filename to remove from DB and Chroma
  */
 export async function deleteDocument(filename) {
   const headers = getAuthHeaders();
-  
-  // Try DELETE /documents/{filename}
+
   let response = await fetch(`${API_BASE_URL}/documents/${encodeURIComponent(filename)}`, {
     method: 'DELETE',
     headers,
   });
 
   if (!response.ok && (response.status === 404 || response.status === 405)) {
-    // Try DELETE /documents?filename=...
     response = await fetch(`${API_BASE_URL}/documents?filename=${encodeURIComponent(filename)}`, {
       method: 'DELETE',
       headers,
@@ -198,7 +304,6 @@ export async function deleteDocument(filename) {
   }
 
   if (!response.ok && (response.status === 404 || response.status === 405)) {
-    // Try DELETE /delete/{filename}
     response = await fetch(`${API_BASE_URL}/delete/${encodeURIComponent(filename)}`, {
       method: 'DELETE',
       headers,
@@ -207,6 +312,9 @@ export async function deleteDocument(filename) {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
+    if (response.status === 404 || response.status === 405) {
+      throw new Error('Document deletion endpoint is not exposed on the backend API yet.');
+    }
     throw new Error(errorData.detail || `Failed to delete document "${filename}". Admin rights required.`);
   }
 
@@ -240,9 +348,11 @@ export async function askQuestion({ question, filename = null, history = [] }) {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      throw new Error('Please sign in to query your indexed documents.');
+    }
     throw new Error(errorData.detail || 'Failed to process question. Please try again.');
   }
 
   return await response.json();
 }
-
